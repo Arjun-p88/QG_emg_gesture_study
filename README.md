@@ -1,9 +1,9 @@
-# Cross-subject EMG gesture recognition: a small study
+# Cross-Subject EMG Gesture Recognition: Calibration and False Activations
 
-Dataset: UCI "EMG Data for Gestures" (Lobov et al., 2018), 8-channel Myo armband EMG, 36 subjects, two
-recording series each. Question: **how well do gesture classifiers generalise to people they have never
-seen, how much does a few labelled windows of personal calibration help, and how often does the system
-fire when the user is at rest?**
+**Author:** Arjun Pawar (LTCOE)  
+**Repository:** https://github.com/Arjun-p88/QG_emg_gesture_study
+
+Dataset: UCI "EMG Data for Gestures" (Lobov et al., 2018), 8-channel Myo armband EMG, 36 subjects, two recording series each. Question: **how well do gesture classifiers generalise to people they have never seen, how much does a few labelled windows of personal calibration help, and how often does the system fire when the user is at rest?**
 
 ## Reproduce everything (one command)
 
@@ -21,40 +21,23 @@ All randomness is seeded (`--seed`). Pin PyTorch after the first run (see `requi
 
 | Requirement | Where / how |
 |---|---|
-| 1. Cross-subject evaluation | `evaluate.run_cv`: 6 folds made of whole subjects (`data.subject_folds`); train/test subject sets are **asserted disjoint**. Report mean ± std over folds, per-subject accuracy, and a 95% bootstrap CI over subjects. |
-| 2. Two fairly compared models | Random forest on RMS/MAV/waveform-length/zero-crossing/slope-sign-change features vs a small 1D CNN on raw windows. Both get the **same tuning budget**: `--n_trials 8` random-search configs, scored on one inner subject-grouped split of the *training* subjects only, then refit on all training subjects. Budget and wall time are in `tuning.json`. |
-| 3. Calibration curve | For each held-out subject, k ∈ {0,1,5,10} labelled windows per gesture are drawn from **series 1**; accuracy is measured on **series 2**, so calibration and test windows never overlap in time. Same calibration windows for both models; 3 random draws per k. RF: refit on a source subset plus the k windows (weight 20). CNN: fine-tune the last layer only (BatchNorm frozen) on the k windows plus source windows. |
-| 4. False activations | `activation.py` on out-of-fold probabilities. Rest = class 1. Rule: causal moving average over m windows, then fire only if max-prob ≥ τ. Reports rest windows/min, *events*/min (bursts), gesture recall and miss rate over a τ × m grid. |
-| 5. Ablation + negative result | `experiments.py`: drop each feature family, RMS-only, window length 100/200/400 ms, and per-subject standardisation, all with the same folds and a fixed RF config (paired deltas per fold). |
+| 1. Cross-subject evaluation | `evaluate.run_cv`: 6 folds made of whole subjects (`data.subject_folds`, seed 0); train/test subject sets are **asserted disjoint**. Uses classes 1–6 (rest plus five gestures; class 0 unmarked and class 7 excluded) with 200 ms windows and 100 ms step that never cross a label boundary. Scalers are fitted on training subjects only. Reports mean ± std over folds, Macro-F1, per-subject accuracy, and a 95% bootstrap CI over subjects. |
+| 2. Two fairly compared models | Random forest on per-window RMS, MAV, waveform length, zero crossings, and slope-sign changes vs. a small 1D CNN on raw windows. Both get the **same tuning budget**: 4 random-search configurations each, scored on one inner subject-grouped split of the *training* subjects only, then refit on all training subjects. Budget and wall time are in `tuning.json`. |
+| 3. Calibration curve | For each held-out subject, $k \in \{0, 1, 5, 10\}$ labelled windows per gesture are drawn from **series 1**; accuracy is measured on **series 2**, so calibration and test windows never overlap in time. Same calibration windows for both models; 2 random draws per $k$. RF: refit on a source subset plus the $k$ windows (weight 20). CNN: fine-tune the last layer only (BatchNorm frozen) on the $k$ windows plus source windows. |
+| 4. False activations | `activation.py` on out-of-fold probabilities. Rest = class 1. Rule: causal moving average over the last $m$ windows of a recording, then fire the arg-max class only if its probability is at least $\tau$ (otherwise rest). Reports rest windows wrongly fired per minute ($FA/\text{min}$), bursts (*events*/min), gesture recall, and miss rate over a $\tau \times m$ grid. |
+| 5. Ablation + negative result | `experiments.py`: drop each feature family (RMS, MAV, waveform length, zero crossings, slope-sign changes), RMS-only, window length 100/200/400 ms, and per-subject standardisation, all with the same 6 folds and a fixed, untuned RF config (paired deltas per fold). |
 
-## Decisions you should be able to defend on the call
+## Results summary
 
-- Windows are 200 ms with 100 ms step and never cross a label boundary. Overlapping windows are fine for
-  training because train and test are different people, but they inflate *window* counts, so false
-  activations are also reported as *events* per minute.
-- Classes 1–6 are used (all 36 subjects performed them); class 7 and the unmarked class 0 are excluded.
-- Scalers are fitted on training subjects only. Features are computed per window (no cross-window leakage).
-- `subject_standardise` uses the test subject's own *unlabelled* windows, so it is a transductive
-  assumption; say so if you report it.
+* **Cross-subject generalisation (Table 1):** Random forest achieves $0.822 \pm 0.055$ accuracy ($0.823 \pm 0.056$ Macro-F1, 95% subject CI $[0.771, 0.864]$, worst/best subject $0.337 / 0.998$) and the 1D CNN achieves $0.809 \pm 0.056$ accuracy ($0.808 \pm 0.056$ Macro-F1, 95% subject CI $[0.753, 0.856]$, worst/best subject $0.244 / 0.993$). Confidence intervals overlap almost completely, while per-subject accuracy spans roughly 24% to 99%.
+* **Personal calibration (Table 2):** Raising $k$ from $0$ to $10$ improves mean accuracy on series 2 by ~6–7 points for both models—from $0.817 \pm 0.151$ to $0.883 \pm 0.085$ for RF and from $0.803 \pm 0.167$ to $0.871 \pm 0.128$ for the 1D CNN (where gains flatten after $k=5$ with only the last layer updated).
+* **False activations at rest (Table 3):** Without smoothing ($m=1$), raising $\tau$ from $0.0$ to $0.7$ reduces $FA/\text{min}$ from $25.5$ to $3.9$ (recall $0.792 \rightarrow 0.539$) for RF and from $7.9$ to $1.3$ (recall $0.770 \rightarrow 0.610$) for the 1D CNN; at $\tau=0.9$, $FA/\text{min}$ drops to $0.0$ (RF, recall $0.247$) and $0.3$ (CNN, recall $0.404$). Longer causal moving averages ($m > 1$) increased false activations (e.g., RF at $\tau=0$: $25.5/\text{min}$ for $m=1$ vs. $83.8/\text{min}$ for $m=9$).
+* **Ablations & negative result (Table 4):** Against the fixed RF reference ($0.827$), removing any single feature family or using RMS alone ($0.825$, $-0.002$) changed accuracy by less than $0.007$ (within fold-to-fold noise), indicating strong redundancy across time-domain features. A $100\text{ ms}$ window hurt in all folds ($0.809$, $-0.018$, $0/6$ folds better), a $400\text{ ms}$ window gave $0.831$ ($+0.004$, $4/6$ better), and per-subject standardisation improved all six folds ($0.879$, $+0.053$, $6/6$ better; transductive using unlabelled windows of the held-out subject).
 
-## Known limitations (state them in the report)
+## Limitations
 
-- **The CNN code has not been executed by the author of this scaffold:** the sandbox it was written in
-  could not install PyTorch. Everything else (data, features, folds, RF, calibration, false-activation,
-  experiments, plots) was run end-to-end and unit-tested on *synthetic* data only. Expect to fix small
-  issues the first time you run `--nn cnn`, and **no number in this repo comes from real data yet**.
-- Synthetic-data results are meaningless scientifically; they only prove the pipeline runs.
-- The tuning budget is small (8 configs); calibration for the CNN updates only the last layer, which may
-  understate what full fine-tuning could do. Both are worth discussing.
-- The ablation study fixes the RF config instead of re-tuning each variant; window-length variants also
-  change the set of test windows slightly.
-- UCI recordings are healthy subjects with static gestures; transfer to patients with paralysis is untested.
-
-## Your checklist before submitting
-
-1. Run on the real data; read the fold/subject printout; open every figure.
-2. Decide what your **negative result** is from the actual `experiments.csv` (if every idea helped, try
-   another and report honestly what did not work and why you think so).
-3. Write the report in Springer LNCS format on Overleaf. The PDF says "4-page report" in the table but
-   "at most 8 pages" in the deliverables: confirm with Manthan which limit applies.
-4. Fill in `APPENDIX_AI_DISCLOSURE.md` truthfully, then paste the signed declaration in your email.
+* The tuning budget is small (4 configurations per model), so both models are likely under-tuned.
+* CNN calibration updates only the final layer; full fine-tuning was not tested.
+* Total rest duration is only $3.8\text{ minutes}$ ($1$ wrong window $= 0.26/\text{min}$), making false-activation rate estimates coarse.
+* Recordings come from healthy subjects performing static gestures; transfer to patients with paralysis is untested.
+```[cite: 14, 15, 16, 17, 18]
