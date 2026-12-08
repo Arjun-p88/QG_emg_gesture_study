@@ -1,0 +1,53 @@
+{
+ "config": {
+  "seed": 0,
+  "win_ms": 200,
+  "step_ms": 100,
+  "n_folds": 6,
+  "n_trials": 4,
+  "nn_kind": "cnn",
+  "cal_ks": [
+   0,
+   1,
+   5,
+   10
+  ],
+  "cal_reps": 2,
+  "src_cap": 20000,
+  "cal_weight": 20.0,
+  "adapt_steps": 50,
+  "calibrate": true,
+  "ablate_win_ms": [
+   100,
+   200,
+   400
+  ]
+ },
+ "fs_hz": 1000.0,
+ "window_samples": 200,
+ "step_samples": 100,
+ "n_windows": 13697,
+ "classes": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "python": "3.13.18",
+ "argv": [
+  "run_all.py",
+  "--data_dir",
+  "data/EMG_data_for_gestures-master",
+  "--nn",
+  "cnn",
+  "--n_trials",
+  "4",
+  "--cal_reps",
+  "2",
+  "--out",
+  "/content/drive/MyDrive/emg_results"
+ ],
+ "seconds": 6066.239061117172
+}

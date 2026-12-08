@@ -1,0 +1,10 @@
+# Versions below are the ones the non-PyTorch parts were TESTED with (Python 3.12).
+numpy==2.5.4
+pandas==3.0.6
+scikit-learn==1.9.1
+scipy==1.18.1
+matplotlib==3.11.2
+pytest
+# PyTorch: install the build for your machine, run once, then pin it:
+#   pip freeze | grep -i ^torch >> requirements.txt
+torch
